@@ -1,0 +1,168 @@
+services:
+  nginx:
+    image: nginx
+    container_name: nginx
+    networks:
+      - inception
+    depends_on:
+      - wordpress
+      - static-website
+    build:
+      context: ./requirements/nginx
+      dockerfile: Dockerfile
+    volumes:
+      - wordpress:/var/www/wordpress:ro
+    ports:
+      - "443:443"
+
+  mariadb:
+    image: mariadb
+    container_name: mariadb
+    networks:
+      - inception
+    build:
+      context: ./requirements/mariadb
+      dockerfile: Dockerfile
+    environment:
+      SQL_DATABASE: inception
+    secrets:
+      - db_user
+      - db_password
+      - db_root_password
+    volumes:
+      - mariadb:/var/lib/mysql
+    restart: unless-stopped
+    expose:
+      - "3306"
+
+  wordpress:
+    image: wordpress
+    container_name: wordpress
+    networks:
+      - inception
+    build:
+      context: ./requirements/wordpress
+      dockerfile: Dockerfile
+    depends_on:
+      - mariadb
+      - redis
+    environment:
+      SQL_DATABASE: inception
+    secrets:
+      - db_user
+      - db_password
+      - wp_admin_password
+      - wp_user_password
+    volumes:
+      - wordpress:/var/www/wordpress
+    restart: on-failure
+    expose:
+      - "9000"
+
+###  BONUS  ###
+  redis:
+    image: redis
+    container_name: redis
+    networks:
+      - inception
+    build:
+      context: ./requirements/bonus/redis
+    restart: unless-stopped
+    expose:
+      - "6379"
+
+  adminer:
+    image: adminer
+    container_name: adminer
+    networks:
+      - inception
+    build:
+      context: ./requirements/bonus/adminer
+    depends_on:
+      - mariadb
+    restart: always
+    expose:
+      - "80"
+
+  ftp-server:
+    image: ftp-server
+    container_name: ftp-server
+    networks:
+      - inception
+    build:
+      context: ./requirements/bonus/ftp-server
+    secrets:
+      - ftp_user
+      - ftp_password
+    volumes:
+      - wordpress:/var/www/wordpress
+    depends_on:
+      - wordpress
+    ports:
+      - "21:21"
+      - "21100-21110:21100-21110"
+    restart: always
+
+  static-website:
+    image: static-website
+    container_name: static-website
+    networks:
+      - inception
+    build:
+      context: ./requirements/bonus/static-website
+    expose:
+      - "80"
+    restart: unless-stopped
+
+  portainer:
+    image: portainer
+    container_name: portainer
+    networks:
+      - inception
+    build:
+      context: ./requirements/bonus/portainer
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer-data:/data
+    ports:
+      - "9443:9443"
+    restart: unless-stopped
+
+volumes:
+  wordpress:
+    name: wordpress
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /home/boschwie/data/wordpress
+  mariadb:
+    name: mariadb
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /home/boschwie/data/mariadb
+  redis-data:
+  portainer-data:
+    name: portainer-data
+
+secrets:
+  db_user:
+    file: ../secrets/db_user.txt
+  db_password:
+    file: ../secrets/db_password.txt
+  db_root_password:
+    file: ../secrets/db_root_password.txt
+  ftp_user:
+    file: ../secrets/ftp_user.txt
+  ftp_password:
+    file: ../secrets/ftp_password.txt
+  wp_admin_password:
+    file: ../secrets/wp_admin_password.txt
+  wp_user_password:
+    file: ../secrets/wp_user_password.txt
+
+networks:
+  inception:
+    driver: bridge
